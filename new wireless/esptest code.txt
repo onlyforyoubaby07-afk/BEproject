@@ -1,0 +1,93 @@
+#include <WiFi.h>
+#include <PubSubClient.h>
+
+// ===== WIFI DETAILS =====
+const char* ssid = "Rahul_bhale";
+const char* password = "rsbhale00";
+
+// ===== MQTT SERVER (YOUR LAPTOP IP) =====
+const char* mqtt_server = "10.105.184.200";   // <-- CHANGE THIS
+
+WiFiClient espClient;
+PubSubClient client(espClient);
+const char* topic = "sensor/data";
+
+// Base values
+float baseFlame = 300;
+float baseGas = 450;
+float baseTemp = 30;
+float baseVibration = 5;
+
+void setup_wifi() {
+  Serial.print("Connecting to WiFi");
+  WiFi.begin(ssid, password);
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\nWiFi Connected!");
+}
+
+void reconnect() {
+  while (!client.connected()) {
+    Serial.print("Connecting to MQTT...");
+    if (client.connect("ESP32_Client")) {
+      Serial.println("Connected!");
+    } else {
+      Serial.print("Failed, rc=");
+      Serial.print(client.state());
+      delay(2000);
+    }
+  }
+}
+
+float varyValue(float base) {
+  float variation = base * 0.05;
+  float randomOffset = random(-100, 100) / 100.0 * variation;
+  return base + randomOffset;
+}
+
+void setup() {
+  Serial.begin(115200);
+  randomSeed(analogRead(0));
+
+  setup_wifi();
+  client.setServer(mqtt_server, 1883);
+}
+
+void loop() {
+
+  if (!client.connected()) {
+    reconnect();
+  }
+  client.loop();
+
+  float flame = varyValue(baseFlame);
+  float gas = varyValue(baseGas);
+  float temp = varyValue(baseTemp);
+  float vibration = varyValue(baseVibration);
+
+  int inCount = random(0, 5);
+  int outCount = random(0, 5);
+  int totalInside = random(5, 20);
+
+  String payload = "{";
+  payload += "\"out\":" + String(outCount) + ",";
+  payload += "\"totalInside\":" + String(totalInside) + ",";
+  payload += "\"mq2\":" + String(gas, 0) + ",";
+  payload += "\"flame\":" + String(flame, 0) + ",";
+  payload += "\"vibration\":" + String(vibration, 2) + ",";
+  payload += "\"temperature\":" + String(temp, 2) + ",";
+  payload += "\"in\":" + String(inCount);
+  payload += "}";
+
+  if (client.publish(topic, payload.c_str())) {
+    Serial.println("Sent: " + payload);
+  } else {
+    Serial.println("Publish failed");
+  }
+
+  delay(250);
+}
